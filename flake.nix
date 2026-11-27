@@ -77,7 +77,7 @@
           cp -R --no-preserve=mode ${inputs.ambxst}/. source
           chmod -R u+w source
           cd source
-          patch --batch --forward --dry-run -p1 < ${./patches/livara-ui-visibility.patch}
+          patch --batch --forward -p1 < ${./patches/livara-ui-visibility.patch}
           grep -Fq 'active: false' modules/bar/BarContent.qml
           grep -Fq 'nm-applet' modules/bar/systray/SysTray.qml
           grep -Fq 'com.github.wwmm.easyeffects' modules/bar/systray/SysTray.qml
