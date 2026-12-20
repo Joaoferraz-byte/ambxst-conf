@@ -34,6 +34,7 @@
             patches = [
               ./patches/livara-ui-visibility.patch
               ./patches/livara-instant-search.patch
+              ./patches/livara-gamemode-niri.patch
             ];
           };
         in import "${inputs.ambxst}/nix/packages/default.nix" {
@@ -79,8 +80,10 @@
           cd source
           patch --batch --forward -p1 < ${./patches/livara-ui-visibility.patch}
           patch --batch --forward -p1 < ${./patches/livara-instant-search.patch}
+          patch --batch --forward -p1 < ${./patches/livara-gamemode-niri.patch}
           grep -Fq 'active: false' modules/bar/BarContent.qml
           grep -Fq 'AxctlBackend.applicationsReady' modules/services/AppSearch.qml
+          grep -Fq 'gamemode.generated.kdl' modules/services/CompositorConfig.qml
           grep -Fq 'nm-applet' modules/bar/systray/SysTray.qml
           grep -Fq 'com.github.wwmm.easyeffects' modules/bar/systray/SysTray.qml
           ! grep -Fq 'vesktop' modules/bar/systray/SysTray.qml

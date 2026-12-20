@@ -1,0 +1,47 @@
+--- a/modules/services/CompositorConfig.qml	2026-12-20 11:00:27.677083670 -0300
++++ b/modules/services/CompositorConfig.qml	2026-12-20 11:00:27.677181637 -0300
+@@ -277,15 +277,42 @@
+         CompositorTomlWriter.callWrite();
+     }
+ 
++    function setNiriGameMode(enabled) {
++        const script = enabled
++            ? "mkdir -p \"$HOME/.config/niri\" \"$HOME/.cache/ambxst\"; "
++              + "cat <<'EOF' > \"$HOME/.config/niri/gamemode.generated.kdl\"\n"
++              + "animations {\n  off\n}\n"
++              + "blur {\n  off\n}\n"
++              + "window-rule {\n  opacity 1.0\n  background-effect {\n    blur false\n  }\n}\n"
++              + "layer-rule {\n  background-effect {\n    blur false\n  }\n}\n"
++              + "EOF\n"
++              + "niri msg action load-config-file >/dev/null 2>&1 || true; "
++              + "if command -v powerprofilesctl >/dev/null 2>&1; then "
++              + "  powerprofilesctl get > \"$HOME/.cache/ambxst/gamemode-prev-profile\" 2>/dev/null || true; "
++              + "  powerprofilesctl set performance >/dev/null 2>&1 || true; "
++              + "fi; "
++              + "systemctl --user stop livara-vault-sync.timer >/dev/null 2>&1 || true"
++            : "mkdir -p \"$HOME/.config/niri\"; "
++              + ": > \"$HOME/.config/niri/gamemode.generated.kdl\"; "
++              + "niri msg action load-config-file >/dev/null 2>&1 || true; "
++              + "if command -v powerprofilesctl >/dev/null 2>&1; then "
++              + "  prev=$(cat \"$HOME/.cache/ambxst/gamemode-prev-profile\" 2>/dev/null || echo balanced); "
++              + "  powerprofilesctl set \"$prev\" >/dev/null 2>&1 || true; "
++              + "fi; "
++              + "systemctl --user start livara-vault-sync.timer >/dev/null 2>&1 || true";
++        Quickshell.execDetached(["sh", "-c", script]);
++        CaffeineClient.setInhibit(enabled);
++    }
++
+     property Connections gameModeConnections: Connections {
+         target: GameModeClient
+         function onToggledChanged() {
+             if (GameModeClient.toggled) {
+                 applyGameModeLive();
++                setNiriGameMode(true);
+             } else {
+-                // Restore the user's values live; the TOML regen inside
+-                // applyCompositorConfigInternal drops the overrides.
+                 applyCompositorConfig();
++                setNiriGameMode(false);
+             }
+         }
+     }
