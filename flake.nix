@@ -35,6 +35,7 @@
               ./patches/livara-ui-visibility.patch
               ./patches/livara-instant-search.patch
               ./patches/livara-gamemode-niri.patch
+              ./patches/livara-launcher-clipboard-fixes.patch
             ];
           };
         in import "${inputs.ambxst}/nix/packages/default.nix" {
@@ -81,9 +82,12 @@
           patch --batch --forward -p1 < ${./patches/livara-ui-visibility.patch}
           patch --batch --forward -p1 < ${./patches/livara-instant-search.patch}
           patch --batch --forward -p1 < ${./patches/livara-gamemode-niri.patch}
+          patch --batch --forward -p1 < ${./patches/livara-launcher-clipboard-fixes.patch}
           grep -Fq 'active: false' modules/bar/BarContent.qml
           grep -Fq 'AxctlBackend.applicationsReady' modules/services/AppSearch.qml
           grep -Fq 'gamemode.generated.kdl' modules/services/CompositorConfig.qml
+          grep -Fq 'Layout.alignment: Qt.AlignVCenter' modules/widgets/launcher/LauncherView.qml
+          grep -Fq 'handleTabNavigation: true' modules/widgets/dashboard/clipboard/ClipboardTab.qml
           grep -Fq 'nm-applet' modules/bar/systray/SysTray.qml
           grep -Fq 'com.github.wwmm.easyeffects' modules/bar/systray/SysTray.qml
           ! grep -Fq 'vesktop' modules/bar/systray/SysTray.qml

@@ -1,0 +1,445 @@
+diff -urN a/modules/widgets/dashboard/clipboard/ClipboardTab.qml b/modules/widgets/dashboard/clipboard/ClipboardTab.qml
+--- a/modules/widgets/dashboard/clipboard/ClipboardTab.qml	2026-12-20 18:43:21.166651275 -0300
++++ b/modules/widgets/dashboard/clipboard/ClipboardTab.qml	2026-12-20 18:44:22.946439559 -0300
+@@ -71,10 +71,19 @@
+     // Close expanded options when selection changes to a different item is handled in onSelectedIndexChanged
+     {}
+ 
+-    // Refresh clipboard list when tab becomes visible
+     onVisibleChanged: {
+         if (visible) {
++            if (deleteMode)
++                cancelDeleteMode();
++            if (aliasMode)
++                cancelAliasMode();
++            expandedItemIndex = -1;
++            selectedOptionIndex = 0;
++            clearButtonFocused = false;
++            clearButtonConfirmState = false;
++            keyboardNavigation = false;
+             ClipboardService.list();
++            Qt.callLater(focusSearchInput);
+         }
+     }
+ 
+@@ -263,7 +272,7 @@
+ 
+     onSelectedIndexChanged: {
+         if (selectedIndex === -1 && resultsList.count > 0) {
+-            resultsList.positionViewAtIndex(0, ListView.Beginning);
++            resultsList.contentY = 0;
+         }
+ 
+         // Close expanded options when selection changes to a different item
+@@ -520,59 +529,79 @@
+             }
+         }
+ 
+-        // Default behavior when no pending item
+-        if (searchText.length > 0 && allItems.length > 0) {
+-            // Only force selection to 0 if we were previously unselected or invalid
+-            if (selectedIndex < 0 || selectedIndex >= allItems.length) {
+-                selectedIndex = 0;
+-                resultsList.currentIndex = 0;
+-            }
+-        } else if (searchText.length === 0) {
+-            // When clearing search, only reset if we haven't navigated or if list is empty
+-            if (!hasNavigatedFromSearch || allItems.length === 0) {
+-                selectedIndex = -1;
+-                resultsList.currentIndex = -1;
+-            } else {
+-                // Keep current selection valid, or default to first item
+-                if (selectedIndex >= allItems.length) {
+-                    selectedIndex = Math.max(0, allItems.length - 1);
+-                    resultsList.currentIndex = selectedIndex;
+-                } else if (selectedIndex < 0 && allItems.length > 0) {
+-                    selectedIndex = 0;
+-                    resultsList.currentIndex = 0;
+-                }
+-            }
++        if (newItems.length === 0) {
++            selectedIndex = -1;
++            resultsList.currentIndex = -1;
++        } else if (selectedIndex < 0 || selectedIndex >= newItems.length) {
++            selectedIndex = 0;
++            resultsList.currentIndex = 0;
+         }
+     }
+ 
+     function onDownPressed() {
+-        if (!root.hasNavigatedFromSearch) {
+-            root.hasNavigatedFromSearch = true;
+-            if (resultsList.count > 0) {
+-                if (root.selectedIndex === -1) {
+-                    root.selectedIndex = 0;
+-                    resultsList.currentIndex = 0;
+-                }
+-            }
+-        } else {
+-            if (resultsList.count > 0 && root.selectedIndex >= 0) {
+-                if (root.selectedIndex < resultsList.count - 1) {
+-                    root.selectedIndex++;
+-                    resultsList.currentIndex = root.selectedIndex;
+-                }
+-            }
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
++        if (root.selectedIndex < 0) {
++            root.selectedIndex = 0;
++        } else if (root.selectedIndex < resultsList.count - 1) {
++            root.selectedIndex++;
+         }
++        resultsList.currentIndex = root.selectedIndex;
+     }
+ 
+     function onUpPressed() {
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
+         if (root.selectedIndex > 0) {
+             root.selectedIndex--;
+-            resultsList.currentIndex = root.selectedIndex;
+-        } else if (root.selectedIndex === 0) {
+-            root.selectedIndex = -1;
+-            root.hasNavigatedFromSearch = false;
+-            resultsList.currentIndex = -1;
++        } else {
++            root.selectedIndex = 0;
+         }
++        resultsList.currentIndex = root.selectedIndex;
++    }
++
++    function onPageDownPressed() {
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
++        let step = Math.max(1, Math.floor(resultsList.height / 48));
++        let base = root.selectedIndex < 0 ? 0 : root.selectedIndex;
++        root.selectedIndex = Math.min(base + step, resultsList.count - 1);
++        resultsList.currentIndex = root.selectedIndex;
++    }
++
++    function onPageUpPressed() {
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
++        let step = Math.max(1, Math.floor(resultsList.height / 48));
++        let base = root.selectedIndex < 0 ? 0 : root.selectedIndex;
++        root.selectedIndex = Math.max(base - step, 0);
++        resultsList.currentIndex = root.selectedIndex;
++    }
++
++    function onHomePressed() {
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
++        root.selectedIndex = 0;
++        resultsList.currentIndex = 0;
++    }
++
++    function onEndPressed() {
++        if (resultsList.count <= 0)
++            return;
++        root.hasNavigatedFromSearch = true;
++        root.keyboardNavigation = true;
++        root.selectedIndex = resultsList.count - 1;
++        resultsList.currentIndex = root.selectedIndex;
+     }
+ 
+     function refreshClipboardHistory() {
+@@ -697,6 +726,7 @@
+                     text: root.searchText
+                     placeholderText: I18n.t("clipboard.search")
+                     prefixIcon: root.prefixIcon
++                    handleTabNavigation: true
+ 
+                     onSearchTextChanged: text => {
+                         root.searchText = text;
+@@ -840,16 +870,34 @@
+ 
+                     onUpPressed: {
+                         if (root.expandedItemIndex >= 0) {
+-                            // Navigate options when menu is expanded
+                             if (root.selectedOptionIndex > 0) {
+                                 root.selectedOptionIndex--;
+                                 root.keyboardNavigation = true;
+                             }
+-                            // Stay on first option if already at index 0
+                         } else {
+                             root.onUpPressed();
+                         }
+                     }
++
++                    onPageDownPressed: {
++                        if (root.expandedItemIndex < 0)
++                            root.onPageDownPressed();
++                    }
++
++                    onPageUpPressed: {
++                        if (root.expandedItemIndex < 0)
++                            root.onPageUpPressed();
++                    }
++
++                    onHomePressed: {
++                        if (root.expandedItemIndex < 0)
++                            root.onHomePressed();
++                    }
++
++                    onEndPressed: {
++                        if (root.expandedItemIndex < 0)
++                            root.onEndPressed();
++                    }
+                 }
+ 
+                 // Botón de limpiar historial
+@@ -868,7 +916,7 @@
+                         }
+                     }
+                     focus: root.clearButtonFocused
+-                    activeFocusOnTab: true
++                    activeFocusOnTab: false
+ 
+                     Behavior on width {
+                         enabled: Config.animDuration > 0
+@@ -977,7 +1025,7 @@
+                     visible: ClipboardService.items.length > 0
+                     clip: true
+                     interactive: !root.deleteMode && root.expandedItemIndex === -1
+-                    cacheBuffer: 96
++                    cacheBuffer: 192
+                     reuseItems: false
+                     boundsBehavior: Flickable.StopAtBounds
+ 
+@@ -1032,22 +1080,51 @@
+ 
+                             var viewportTop = resultsList.contentY;
+                             var viewportBottom = viewportTop + resultsList.height;
++                            var maxContentY = Math.max(0, resultsList.contentHeight - resultsList.height);
+ 
+-                            if (itemY < viewportTop) {
+-                                // Item is above viewport, scroll up
+-                                resultsList.contentY = itemY;
+-                            } else if (itemY + currentItemHeight > viewportBottom) {
+-                                // Item is below viewport, scroll down
+-                                resultsList.contentY = itemY + currentItemHeight - resultsList.height;
++                            if (resultsList.height > 0) {
++                                if (itemY < viewportTop) {
++                                    resultsList.contentY = Math.max(0, Math.min(itemY, maxContentY));
++                                } else if (itemY + currentItemHeight > viewportBottom) {
++                                    resultsList.contentY = Math.max(0, Math.min(itemY + currentItemHeight - resultsList.height, maxContentY));
++                                }
+                             }
+                         }
+                     }
+ 
+                     highlight: Item {
+                         width: resultsList.width
+-                        height: resultsList.currentItem ? resultsList.currentItem.height : 48
++                        height: {
++                            var baseHeight = 48;
++                            if (resultsList.currentIndex === root.expandedItemIndex && !root.deleteMode && !root.aliasMode && resultsList.currentIndex >= 0 && resultsList.currentIndex < itemsModel.count) {
++                                var itemData = itemsModel.get(resultsList.currentIndex).itemData;
++                                var optionsCount = 4;
++                                if (itemData && (itemData.isFile || itemData.isImage || ClipboardUtils.isUrl(itemData.preview))) {
++                                    optionsCount++;
++                                }
++                                var listHeight = 36 * Math.min(3, optionsCount);
++                                return baseHeight + 4 + listHeight + 8;
++                            }
++                            return baseHeight;
++                        }
+ 
+-                        y: resultsList.currentItem ? resultsList.currentItem.y : 0
++                        y: {
++                            var yPos = 0;
++                            for (var i = 0; i < resultsList.currentIndex && i < itemsModel.count; i++) {
++                                var itemHeight = 48;
++                                if (i === root.expandedItemIndex && !root.deleteMode && !root.aliasMode) {
++                                    var itemData = itemsModel.get(i).itemData;
++                                    var optionsCount = 4;
++                                    if (itemData && (itemData.isFile || itemData.isImage || ClipboardUtils.isUrl(itemData.preview))) {
++                                        optionsCount++;
++                                    }
++                                    var listHeight = 36 * Math.min(3, optionsCount);
++                                    itemHeight = 48 + 4 + listHeight + 8;
++                                }
++                                yPos += itemHeight;
++                            }
++                            return yPos;
++                        }
+ 
+                         Behavior on y {
+                             enabled: Config.animDuration > 0
+@@ -1124,14 +1201,6 @@
+                         color: "transparent"
+                         radius: 16
+ 
+-                        Behavior on y {
+-                            enabled: Config.animDuration > 0
+-                            NumberAnimation {
+-                                duration: Config.animDuration / 2
+-                                easing.type: Easing.OutCubic
+-                            }
+-                        }
+-
+                         Behavior on height {
+                             enabled: Config.animDuration > 0
+                             NumberAnimation {
+@@ -1188,8 +1257,7 @@
+                             property bool isVerticalDrag: false
+ 
+                             onEntered: {
+-                                // Don't change selection if there's an expanded menu open or dragging or scrolling
+-                                if (!root.deleteMode && root.expandedItemIndex === -1 && !isDraggingForReorder && !resultsList.isScrolling) {
++                                if (!root.deleteMode && !root.keyboardNavigation && root.expandedItemIndex === -1 && !isDraggingForReorder && !resultsList.isScrolling && !resultsList.moving) {
+                                     root.selectedIndex = index;
+                                     resultsList.currentIndex = index;
+                                 }
+@@ -1243,6 +1311,7 @@
+                             }
+ 
+                             onPositionChanged: mouse => {
++                                root.keyboardNavigation = false;
+                                 if (pressed && mouse.button !== Qt.RightButton) {
+                                     let deltaX = mouse.x - startX;
+                                     let deltaY = mouse.y - startY;
+@@ -1676,9 +1745,9 @@
+                             ClippingRectangle {
+                                 Layout.fillWidth: true
+                                 Layout.preferredHeight: {
+-                                    var count = 4; // Copy, Pin, Alias, Delete
+-                                    if (modelData.isFile || ClipboardUtils.isUrl(modelData.preview)) {
+-                                        count++; // Add Open
++                                    var count = 4;
++                                    if (modelData.isFile || modelData.isImage || ClipboardUtils.isUrl(modelData.preview)) {
++                                        count++;
+                                     }
+                                     return 36 * Math.min(3, count);
+                                 }
+@@ -2433,6 +2502,58 @@
+                 root.cancelAliasMode();
+                 event.accepted = true;
+             }
++        } else if (event.key === Qt.Key_Down) {
++            if (root.expandedItemIndex >= 0) {
++                let item = root.allItems[root.expandedItemIndex];
++                if (item) {
++                    let maxOptions = 4;
++                    if (item.isFile || item.isImage || ClipboardUtils.isUrl(item.preview)) {
++                        maxOptions++;
++                    }
++                    if (root.selectedOptionIndex < maxOptions - 1) {
++                        root.selectedOptionIndex++;
++                        root.keyboardNavigation = true;
++                    }
++                }
++            } else {
++                root.onDownPressed();
++            }
++            event.accepted = true;
++        } else if (event.key === Qt.Key_Up) {
++            if (root.expandedItemIndex >= 0) {
++                if (root.selectedOptionIndex > 0) {
++                    root.selectedOptionIndex--;
++                    root.keyboardNavigation = true;
++                }
++            } else {
++                root.onUpPressed();
++            }
++            event.accepted = true;
++        } else if (event.key === Qt.Key_PageDown) {
++            if (root.expandedItemIndex < 0)
++                root.onPageDownPressed();
++            event.accepted = true;
++        } else if (event.key === Qt.Key_PageUp) {
++            if (root.expandedItemIndex < 0)
++                root.onPageUpPressed();
++            event.accepted = true;
++        } else if (event.key === Qt.Key_Home) {
++            if (root.expandedItemIndex < 0)
++                root.onHomePressed();
++            event.accepted = true;
++        } else if (event.key === Qt.Key_End) {
++            if (root.expandedItemIndex < 0)
++                root.onEndPressed();
++            event.accepted = true;
++        } else if (event.key === Qt.Key_Escape) {
++            if (root.expandedItemIndex >= 0) {
++                root.expandedItemIndex = -1;
++                root.selectedOptionIndex = 0;
++                root.keyboardNavigation = false;
++            } else {
++                Visibilities.setActiveModule("");
++            }
++            event.accepted = true;
+         }
+     }
+ 
+diff -urN a/modules/widgets/launcher/LauncherView.qml b/modules/widgets/launcher/LauncherView.qml
+--- a/modules/widgets/launcher/LauncherView.qml	2026-12-20 18:43:21.165398063 -0300
++++ b/modules/widgets/launcher/LauncherView.qml	2026-12-20 18:44:22.925439324 -0300
+@@ -742,19 +742,19 @@
+                         }
+                     }
+ 
+-                    // App content (icon and text)
+                     RowLayout {
+                         anchors.left: parent.left
+                         anchors.right: parent.right
+                         anchors.top: parent.top
+-                        anchors.margins: 8
+-                        height: 32
++                        anchors.leftMargin: 8
++                        anchors.rightMargin: 8
++                        height: 48
+                         spacing: 12
+ 
+-                        // App icon
+                         Item {
+                             Layout.preferredWidth: 32
+                             Layout.preferredHeight: 32
++                            Layout.alignment: Qt.AlignVCenter
+ 
+                             Image {
+                                 mipmap: true
+@@ -762,6 +762,8 @@
+                                 anchors.fill: parent
+                                 source: appIconPath
+                                 fillMode: Image.PreserveAspectFit
++                                horizontalAlignment: Image.AlignHCenter
++                                verticalAlignment: Image.AlignVCenter
+                                 
+                                 onStatusChanged: {
+                                     if (status === Image.Error) {
+@@ -778,7 +780,8 @@
+ 
+                         Column {
+                             Layout.fillWidth: true
+-                            spacing: 0
++                            Layout.alignment: Qt.AlignVCenter
++                            spacing: 1
+ 
+                             Text {
+                                 width: parent.width
+@@ -796,6 +799,7 @@
+                                 font.pixelSize: Config.theme.fontSize
+                                 font.weight: Font.Bold
+                                 elide: Text.ElideRight
++                                maximumLineCount: 1
+ 
+                                 Behavior on color {
+                                     enabled: Config.animDuration > 0
+@@ -821,6 +825,7 @@
+                                 font.family: Config.theme.font
+                                 font.pixelSize: Styling.fontSize(-2)
+                                 elide: Text.ElideRight
++                                maximumLineCount: 1
+                                 visible: text !== ""
+ 
+                                 Behavior on color {
