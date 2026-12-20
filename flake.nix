@@ -3,8 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Pin the current upstream release while retaining the local Livara patch.
-    ambxst.url = "github:Axenide/Ambxst/1.4.1";
+    ambxst.url = "github:Axenide/Ambxst/1.4.2";
     ambxst.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -32,16 +31,17 @@
           patchedSource = pkgs.applyPatches {
             name = "ambxst-livara-ui-visibility";
             src = inputs.ambxst;
-            patches = [ ./patches/livara-ui-visibility.patch ];
+            patches = [
+              ./patches/livara-ui-visibility.patch
+              ./patches/livara-instant-search.patch
+            ];
           };
         in import "${inputs.ambxst}/nix/packages/default.nix" {
           inherit pkgs system;
           lib = packageLib;
           self = patchedSource;
           axctl = inputs.ambxst.inputs.axctl;
-          # Keep this static: reading applyPatches output with builtins.readFile
-          # would require import-from-derivation during NixOS evaluation.
-          version = "1.4.1";
+          version = lib.removeSuffix "\n" (builtins.readFile "${inputs.ambxst}/version");
         };
 
       packages = forAllSystems ({ pkgs }: {
@@ -78,7 +78,9 @@
           chmod -R u+w source
           cd source
           patch --batch --forward -p1 < ${./patches/livara-ui-visibility.patch}
+          patch --batch --forward -p1 < ${./patches/livara-instant-search.patch}
           grep -Fq 'active: false' modules/bar/BarContent.qml
+          grep -Fq 'AxctlBackend.applicationsReady' modules/services/AppSearch.qml
           grep -Fq 'nm-applet' modules/bar/systray/SysTray.qml
           grep -Fq 'com.github.wwmm.easyeffects' modules/bar/systray/SysTray.qml
           ! grep -Fq 'vesktop' modules/bar/systray/SysTray.qml

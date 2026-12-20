@@ -1,0 +1,47 @@
+--- a/modules/services/AppSearch.qml	2026-12-20 02:05:00.658865292 -0300
++++ b/modules/services/AppSearch.qml	2026-12-20 02:05:00.658908075 -0300
+@@ -124,6 +124,44 @@
+             getAllApps(callback);
+             return [];
+         }
++        if (AxctlBackend.applicationsReady && list.length > 0) {
++            const q = String(search).trim().toLowerCase();
++            if (!q) {
++                getAllApps(callback);
++                return [];
++            }
++            const scored = [];
++            for (let i = 0; i < list.length; i++) {
++                const app = list[i];
++                const name = String(app.name || "").toLowerCase();
++                const genericName = String(app.genericName || "").toLowerCase();
++                const comment = String(app.comment || "").toLowerCase();
++                const id = String(app.id || "").toLowerCase();
++                let score = 0;
++                if (name === q) score = 1000;
++                else if (name.startsWith(q)) score = 800;
++                else if (name.includes(" " + q) || name.includes("-" + q)) score = 650;
++                else if (name.includes(q)) score = 500;
++                else if (genericName.includes(q)) score = 350;
++                else if (id.includes(q)) score = 300;
++                else if (comment.includes(q)) score = 200;
++                else {
++                    let qi = 0;
++                    for (let ni = 0; ni < name.length && qi < q.length; ni++) {
++                        if (name[ni] === q[qi]) qi++;
++                    }
++                    if (qi === q.length) score = 100;
++                }
++                if (score > 0) {
++                    const usage = Number(app.usageScore || 0);
++                    scored.push({ app: app, total: score + usage * 0.1 });
++                }
++            }
++            scored.sort((a, b) => b.total - a.total);
++            const results = scored.slice(0, 15).map(entry => entry.app);
++            if (callback) callback(results);
++            return results;
++        }
+         AxctlBackend.searchApplications(search, (apps, error) => {
+             if (callback) callback(apps);
+         });
